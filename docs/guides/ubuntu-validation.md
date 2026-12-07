@@ -8,7 +8,7 @@
 
 提交 `0df940612c2e6471cbc0b5eaba565406923d51dc` 已推送到 fork。三个 Ubuntu 用户态均通过 134 项单元测试、无桌面 CLI 和 Xvfb 截图检查；3070 的真实 X11 桌面完成 1920×1080 PNG 采集。该阶段尚未实现远控会话。
 
-首次推送的 [GitHub Actions](https://github.com/WeiJK99/remote-control/actions/runs/47794441960) 中，20.04 / 22.04 / 24.04 三个 Linux 作业通过；Windows 编译作业因 `include!` 内的导出日志宏被绝对路径引用而失败。本阶段将 Windows 日志宏移到真正的 crate 根部，保持原输出行为；最终 Windows 检查以新提交的 CI 结果为准。
+首次推送的 [GitHub Actions](https://github.com/WeiJK99/remote-control/actions/runs/47794441960) 中，20.04 / 22.04 / 24.04 三个 Linux 作业通过；Windows 编译作业因 `include!` 内的导出日志宏被绝对路径引用而失败。本阶段将 Windows 日志宏移到真正的 crate 根部，保持原输出行为；桌面提交 `75e4b2d` 的 Windows 编译作业已通过。
 
 ## 第二阶段：桌面远控与输入
 
@@ -31,6 +31,8 @@
 - CLI 无显示环境、持久私有身份、缺少 `--allow` 拒绝、截图 0600 权限及不覆盖文件。
 
 [Portal 测试](../../.github/scripts/test-portal.py) 使用真实 D-Bus 调用和 mock 服务；返回的测试 FD 指向 `/dev/null`，不是实际 PipeWire 视频。它不证明真实 Wayland 桌面授权、采集和输入已经验收。
+
+桌面提交 `75e4b2d` 的 [CI](https://github.com/WeiJK99/remote-control/actions/runs/47808903542) 中，Windows 和 Ubuntu 24.04 通过；20.04 / 22.04 的集成测试暴露统计消息可能先于 `Info` 到达的时序假设。后续修复让测试等待 `Info`，保留对意外消息和整体超时的检查；修复后在 22.04 上连续 10 轮、共 20 次 X11 集成测试通过（`/tmp/rc-desktop-x11-repeat.log`）。
 
 ## Windows 到 Ubuntu 互通
 
@@ -68,7 +70,7 @@ dbus-run-session -- python3 .github/scripts/test-portal.py
 
 ## 验证边界与未移植功能
 
-20.04 / 24.04 仅验证对应用户态与隔离 X11，不等于该发行版实机 GPU、内核或 Wayland 验收。当前 3070 登录的是 X11；真实 GNOME Wayland 的授权、PipeWire 采集、缩放、输入和撤权仍待验证。
+20.04 / 24.04 仅验证对应用户态与隔离 X11，不等于该发行版实机 GPU、内核或 Wayland 验收。当前 3070 登录的是 X11。曾在独立 Xvfb、临时 runtime 和私有 D-Bus 中启动嵌套 GNOME Wayland，但该测试会话未导出 `org.gnome.Mutter.RemoteDesktop`，Portal 后端初始化超时，未产生有效采集会话。真实 GNOME Wayland 的授权、PipeWire 采集、缩放、输入和撤权仍待验证。
 
 当前提供显式允许列表、直接 IP 连接和单屏桌面核心功能，尚未实现音频、剪贴板、shell / exec / cp、虚拟屏、隐私屏、设备大厅信任配置、公网 relay 配置、NVENC / VA-API，以及登录界面 / 锁屏后的无人值守控制。X11 直接 UTF-8 文本消息暂不支持，普通物理键盘事件可用。
 

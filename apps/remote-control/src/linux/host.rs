@@ -603,8 +603,11 @@ mod tests {
             .await?;
             let info = loop {
                 let msg = read_msg(&mut recv).await?;
-                if !matches!(msg, Msg::Waiting) {
-                    break msg;
+                match msg {
+                    Msg::Info { .. } => break msg,
+                    // Stats and monitor updates are allowed before encoder metadata.
+                    Msg::Waiting | Msg::Stats(_) | Msg::Monitors { .. } => {}
+                    other => bail!("unexpected message before desktop info: {other:?}"),
                 }
             };
             assert!(matches!(
