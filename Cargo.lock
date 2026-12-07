@@ -4133,6 +4133,7 @@ dependencies = [
  "getrandom 0.4.3",
  "iroh",
  "iroh-relay",
+ "libc",
  "netdev 0.45.1",
  "noq-proto",
  "png 0.17.16",
@@ -4154,6 +4155,7 @@ dependencies = [
  "winit",
  "winreg",
  "winresource",
+ "x11rb",
 ]
 
 [[package]]

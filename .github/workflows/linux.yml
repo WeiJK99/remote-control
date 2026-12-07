@@ -1,0 +1,53 @@
+name: Linux CLI
+
+on:
+  push:
+    branches: [ubuntu22.04]
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+      - 'apps/remote-control/**'
+      - 'crates/**'
+      - 'vendor/**'
+      - '.github/scripts/smoke-linux.py'
+      - '.github/workflows/linux.yml'
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Ubuntu ${{ matrix.ubuntu }} CLI and X11
+    runs-on: ubuntu-24.04
+    container: ubuntu:${{ matrix.ubuntu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['20.04', '22.04', '24.04']
+    steps:
+      - name: Install native build and test tools
+        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake pkg-config ca-certificates curl git python3 xvfb xauth
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.94.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ubuntu-${{ matrix.ubuntu }}
+      - name: Check Linux entry point
+        run: cargo check --locked -p remote-control
+      - name: Test Linux CLI and shared protocols
+        run: cargo test --locked -p remote-control -p rc-ident -p rc-proto -p rc-stream
+      - name: Debug build and headless CLI smoke test
+        run: |
+          cargo build --locked -p remote-control
+          python3 .github/scripts/smoke-linux.py
+      - name: Test X11 capture using a virtual display
+        run: xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' python3 .github/scripts/smoke-linux.py --x11
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.94.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Check preserved Windows entry point
+        run: cargo check --locked -p remote-control
