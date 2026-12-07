@@ -1,4 +1,4 @@
-name: Linux CLI
+name: Linux desktop
 
 on:
   push:
@@ -11,13 +11,13 @@ on:
       - 'apps/remote-control/**'
       - 'crates/**'
       - 'vendor/**'
-      - '.github/scripts/smoke-linux.py'
+      - '.github/scripts/**'
       - '.github/workflows/linux.yml'
   workflow_dispatch:
 
 jobs:
   linux:
-    name: Ubuntu ${{ matrix.ubuntu }} CLI and X11
+    name: Ubuntu ${{ matrix.ubuntu }} desktop and Portal
     runs-on: ubuntu-24.04
     container: ubuntu:${{ matrix.ubuntu }}
     strategy:
@@ -26,7 +26,7 @@ jobs:
         ubuntu: ['20.04', '22.04', '24.04']
     steps:
       - name: Install native build and test tools
-        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake pkg-config ca-certificates curl git python3 xvfb xauth
+        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential cmake pkg-config ca-certificates curl git python3 xvfb xauth ffmpeg dbus-x11 python3-gi python3-gst-1.0 gir1.2-gtk-3.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-bad gstreamer1.0-libav libxtst6
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.94.0
       - uses: Swatinem/rust-cache@v2
@@ -42,6 +42,13 @@ jobs:
           python3 .github/scripts/smoke-linux.py
       - name: Test X11 capture using a virtual display
         run: xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' python3 .github/scripts/smoke-linux.py --x11
+
+      - name: Verify encrypted X11 video, authorization, input and disconnect release
+        run: RC_TEST_X11=1 xvfb-run -a -s '-screen 0 640x360x24 -nolisten tcp' cargo test --locked -p remote-control x11_ -- --ignored --test-threads=1
+      - name: Test GTK viewer against host on isolated displays
+        run: python3 .github/scripts/smoke-desktop.py
+      - name: Verify Portal D-Bus contracts and permission rejection
+        run: dbus-run-session -- python3 .github/scripts/test-portal.py
 
   windows:
     runs-on: windows-latest

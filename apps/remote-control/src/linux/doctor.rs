@@ -13,6 +13,8 @@ struct Report {
     render_nodes: Vec<String>,
     tools: BTreeMap<&'static str, Option<String>>,
     desktop_sessions_implemented: bool,
+    desktop_backends: Vec<&'static str>,
+    wayland_requires_user_authorization: bool,
     notes: Vec<&'static str>,
 }
 fn os_fields(input: &str) -> BTreeMap<String, String> {
@@ -51,7 +53,7 @@ pub fn print(json: bool) -> Result<()> {
         .collect();
     nodes.sort();
     let mut notes = vec![
-        "CLI preview: X11 PNG snapshots are available; desktop hosting/viewing, input injection and audio are not implemented yet.",
+        "Linux desktop preview: explicit device authorization, X11 hosting/input, GTK viewer and Wayland Portal backend are implemented. Audio, clipboard and remote shell are not implemented.",
     ];
     if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
         notes.push("This process has no graphical display environment; run desktop probes inside the signed-in user's desktop session.");
@@ -70,13 +72,15 @@ pub fn print(json: bool) -> Result<()> {
             ("pactl", tool_version("pactl", "--version")),
             ("pw-cli", tool_version("pw-cli", "--version")),
         ]),
-        desktop_sessions_implemented: false,
+        desktop_sessions_implemented: true,
+        desktop_backends: vec!["x11", "wayland-portal"],
+        wayland_requires_user_authorization: true,
         notes,
     };
     if json {
         println!("{}", serde_json::to_string_pretty(&report)?);
     } else {
-        println!("Remote Control {} - Linux CLI preview", report.version);
+        println!("Remote Control {} - Linux desktop preview", report.version);
         println!(
             "OS: {}",
             report

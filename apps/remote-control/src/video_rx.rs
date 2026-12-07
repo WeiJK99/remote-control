@@ -8,8 +8,10 @@ use std::{
 };
 
 use iroh::endpoint::Connection;
-use rc_proto::reorder::{CHECK_EVERY, FRAME_LINGER, PROBE_DONE, REPORT_EVERY, RESEND_SLACK, Reorder};
 pub use rc_proto::reorder::Delivered;
+use rc_proto::reorder::{
+    CHECK_EVERY, FRAME_LINGER, PROBE_DONE, REPORT_EVERY, RESEND_SLACK, Reorder,
+};
 use rc_stream::{
     fec::Assembler,
     wire::{self, Ack, ProbeResult, Resend, ShardHeader, T_AUDIO, T_AUDIO_RED, T_PROBE},
@@ -61,6 +63,15 @@ impl FrameQueue {
         }
         if f.header.key {
             s.frames.clear();
+        }
+        #[cfg(target_os = "linux")]
+        if s.frames.len() >= 120
+            || s.frames.iter().map(|frame| frame.data.len()).sum::<usize>() + f.data.len()
+                > 64 * 1024 * 1024
+        {
+            s.closed = true;
+            self.cv.notify_all();
+            return false;
         }
         s.frames.push(f);
         self.cv.notify_one();
@@ -276,7 +287,10 @@ pub async fn run(
 /// between them. `p`: number, first arrival and byte count, last ones.
 /// Returns the answer, to be sent once more a report interval later: it is
 /// one datagram, and a lost answer wastes the probe.
-fn send_probe_result(conn: &Connection, p: (u16, Instant, u64, Instant, u64)) -> Option<ProbeResult> {
+fn send_probe_result(
+    conn: &Connection,
+    p: (u16, Instant, u64, Instant, u64),
+) -> Option<ProbeResult> {
     let (id, first, first_total, last, last_total) = p;
     let span = last.duration_since(first);
     if span.is_zero() {

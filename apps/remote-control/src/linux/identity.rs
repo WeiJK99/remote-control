@@ -185,3 +185,44 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap(), [42u8; 32]);
     }
 }
+
+/// Process lifetime lock for the one endpoint owning a device identity.
+pub struct OnlineLock(File);
+impl OnlineLock {
+    pub fn acquire(key: &Path) -> Result<Self> {
+        use std::os::fd::AsRawFd;
+        let mut name = key.as_os_str().to_os_string();
+        name.push(".online");
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
+            .open(Path::new(&name))?;
+        let meta = file.metadata()?;
+        // SAFETY: gets the calling process's effective UID without pointers.
+        let uid = unsafe { libc::geteuid() };
+        anyhow::ensure!(
+            meta.is_file() && meta.uid() == uid && meta.mode() & 0o077 == 0,
+            "identity lock must be a private file owned by this user"
+        );
+        // SAFETY: the descriptor is valid and stays owned by OnlineLock.
+        let result = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        if result != 0 {
+            return Err(std::io::Error::last_os_error())
+                .context("another host is online with this device identity");
+        }
+        Ok(Self(file))
+    }
+}
+impl Drop for OnlineLock {
+    fn drop(&mut self) {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the descriptor remains valid until after this destructor.
+        unsafe {
+            libc::flock(self.0.as_raw_fd(), libc::LOCK_UN);
+        }
+    }
+}

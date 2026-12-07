@@ -35,7 +35,8 @@ def main():
             return result
 
         report = json.loads(run('doctor', '--json').stdout)
-        assert not report['desktop_sessions_implemented']
+        assert report['desktop_sessions_implemented']
+        assert report['wayland_requires_user_authorization']
         assert report['architecture']
         run('--help')
         run()
@@ -43,11 +44,12 @@ def main():
         run('snapshot', '--output', str(headless), success=False)
         assert not headless.exists()
         assert not (root / 'config').exists(), 'read-only commands created an identity'
-        for command in ['host', 'view', 'shell', 'exec']:
+        for command in ['view', 'shell', 'exec']:
             run(command, success=False)
         for seconds in ['NaN', 'inf', '0', '61']:
             run('devices', '--scan', seconds, success=False)
         assert not (root / 'config').exists()
+        run('host', success=False)
         identity = run('id').stdout.strip()
         assert identity and identity == run('id').stdout.strip()
         key = root / 'config' / 'remote-control' / 'device.key'

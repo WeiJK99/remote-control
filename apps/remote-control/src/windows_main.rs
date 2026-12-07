@@ -75,15 +75,6 @@ mod winlist;
 mod wlan;
 mod yuv444;
 
-/// `log!(...)`: one line on stdout with the seconds since start.
-#[macro_export]
-macro_rules! log {
-    ($($t:tt)*) => {{
-        if !$crate::stats::QUIET.load(std::sync::atomic::Ordering::Relaxed) {
-            println!("[{:>8.3}] {}", $crate::stats::now_us() as f64 / 1e6, format!($($t)*));
-        }
-    }};
-}
 
 #[derive(Parser)]
 #[command(version = update::APP_VERSION, about = "remote control: remote desktop for Windows")]

@@ -1,14 +1,40 @@
-//! Native Linux CLI foundation; desktop backends are developed separately.
+//! Linux CLI and explicitly authorized desktop sessions.
+pub(crate) use rc_proto::{cc, proto};
+pub(crate) mod audio;
 mod capture;
 mod doctor;
+mod encoder;
+mod host;
 mod identity;
+mod input;
+#[path = "../input_guard.rs"]
+mod input_guard;
+#[allow(dead_code)]
+#[path = "../lossim.rs"]
+pub(crate) mod lossim;
+pub(crate) mod net;
+mod portal;
+#[allow(dead_code)]
+#[path = "../ident.rs"]
+mod proof;
+#[allow(dead_code)]
+#[path = "../stats.rs"]
+pub(crate) mod stats;
+pub(crate) mod trace;
+#[allow(dead_code)]
+#[path = "../video_rx.rs"]
+mod video_rx;
+#[allow(dead_code)]
+#[path = "../video_tx.rs"]
+mod video_tx;
+mod view;
 use anyhow::{Result, bail};
 use clap::{CommandFactory, Parser, Subcommand};
 use serde::Serialize;
 use std::{net::Ipv4Addr, path::PathBuf, time::Duration};
 
 #[derive(Parser)]
-#[command(version = env!("RC_APP_VERSION"), about = "Remote Control for Linux (CLI preview)")]
+#[command(version = env!("RC_APP_VERSION"), about = "Remote Control for Linux (desktop preview)")]
 struct Cli {
     /// Identity file (default: $XDG_CONFIG_HOME/remote-control/device.key).
     #[arg(long, global = true)]
@@ -18,6 +44,10 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Host an explicitly authorized Linux desktop session.
+    Host(host::HostArgs),
+    /// Connect to a device and open the Linux desktop viewer.
+    View(view::ViewArgs),
     /// Print this device's persistent identity.
     Id,
     /// Discover devices on local IPv4 networks (does not establish trust).
@@ -92,6 +122,18 @@ pub fn run() -> Result<()> {
     };
     let key = identity::load_or_create(&key_path)?;
     match command {
+        Command::View(args) => {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()?;
+            return runtime.block_on(view::run(key, args));
+        }
+        Command::Host(args) => {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()?;
+            return runtime.block_on(host::run(key, key_path, args));
+        }
         Command::Id => println!("{}", key.public()),
         Command::Devices { scan, json } => {
             let ifaces = networks();
@@ -144,7 +186,7 @@ mod tests {
         }
     }
     #[test]
-    fn cli_rejects_unimplemented_commands_and_invalid_duration() {
+    fn cli_validates_commands_and_duration() {
         assert!(Cli::try_parse_from(["remote-control", "host"]).is_err());
         assert!(Cli::try_parse_from(["remote-control", "view"]).is_err());
         assert!(Cli::try_parse_from(["remote-control", "devices", "--scan", "NaN"]).is_err());

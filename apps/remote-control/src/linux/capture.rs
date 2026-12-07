@@ -3,6 +3,7 @@ use anyhow::{Context, Result, bail, ensure};
 use std::{fs::OpenOptions, os::unix::fs::OpenOptionsExt, path::Path};
 use x11rb::{
     connection::Connection,
+    protocol::xfixes::ConnectionExt as _,
     protocol::xproto::{ConnectionExt, ImageFormat, ImageOrder, VisualClass, Window},
     rust_connection::RustConnection,
 };
@@ -18,6 +19,7 @@ pub struct X11Capture {
     connection: RustConnection,
     root: Window,
     screen: usize,
+    cursor_supported: bool,
 }
 impl X11Capture {
     pub fn connect() -> Result<Self> {
@@ -32,11 +34,32 @@ impl X11Capture {
             "connect to X11; run in the desktop session with its DISPLAY and XAUTHORITY",
         )?;
         let root = connection.setup().roots[screen].root;
+        let cursor_supported = connection
+            .xfixes_query_version(2, 0)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .is_some();
         Ok(Self {
             connection,
             root,
             screen,
+            cursor_supported,
         })
+    }
+    pub fn frame_with_cursor(&self) -> Result<Frame> {
+        let mut frame = self.frame()?;
+        if self.cursor_supported {
+            let cursor = self.connection.xfixes_get_cursor_image()?.reply()?;
+            composite_cursor(
+                &mut frame,
+                i32::from(cursor.x) - i32::from(cursor.xhot),
+                i32::from(cursor.y) - i32::from(cursor.yhot),
+                cursor.width,
+                cursor.height,
+                &cursor.cursor_image,
+            );
+        }
+        Ok(frame)
     }
     pub fn frame(&self) -> Result<Frame> {
         let geometry = self.connection.get_geometry(self.root)?.reply()?;
@@ -88,6 +111,41 @@ impl X11Capture {
             [visual.red_mask, visual.green_mask, visual.blue_mask],
         )?;
         Ok(Frame { width, height, rgb })
+    }
+}
+
+// XFixes pixels use premultiplied ARGB; preserve clipping at screen edges.
+fn composite_cursor(
+    frame: &mut Frame,
+    left: i32,
+    top: i32,
+    width: u16,
+    height: u16,
+    pixels: &[u32],
+) {
+    for y in 0..height {
+        let target_y = top + i32::from(y);
+        if !(0..i32::from(frame.height)).contains(&target_y) {
+            continue;
+        }
+        for x in 0..width {
+            let target_x = left + i32::from(x);
+            if !(0..i32::from(frame.width)).contains(&target_x) {
+                continue;
+            }
+            let Some(&pixel) = pixels.get(usize::from(y) * usize::from(width) + usize::from(x))
+            else {
+                continue;
+            };
+            let alpha = pixel >> 24;
+            let offset = (target_y as usize * usize::from(frame.width) + target_x as usize) * 3;
+            for (channel, shift) in [16, 8, 0].into_iter().enumerate() {
+                let source = (pixel >> shift) & 255;
+                frame.rgb[offset + channel] = (source
+                    + (u32::from(frame.rgb[offset + channel]) * (255 - alpha) + 127) / 255)
+                    .min(255) as u8;
+            }
+        }
     }
 }
 
@@ -189,6 +247,19 @@ pub fn snapshot(output: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cursor_blending_handles_transparency_and_clipped_hotspots() {
+        let mut frame = Frame {
+            width: 2,
+            height: 1,
+            rgb: vec![100; 6],
+        };
+        composite_cursor(&mut frame, -1, 0, 3, 1, &[0xffff0000, 0x80800000, 0]);
+        assert_eq!(frame.rgb, vec![178, 50, 50, 100, 100, 100]);
+        composite_cursor(&mut frame, 1, -1, 1, 2, &[0, 0xffffffff]);
+        assert_eq!(&frame.rgb[3..], &[255, 255, 255]);
+    }
+
     const RGB888: [u32; 3] = [0xff0000, 0x00ff00, 0x0000ff];
 
     #[test]
