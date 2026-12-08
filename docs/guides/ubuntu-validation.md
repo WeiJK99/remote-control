@@ -102,3 +102,6 @@ python3 packaging/linux/build-deb.py --binary /path/to/ubuntu20.04/debug/remote-
 ```
 
 本轮日志：`/tmp/rc-services-final-tests.log`、`/tmp/rc-services-final22.log`、20.04 / 24.04 测试容器日志，以及 `/tmp/rc-deb-install20.log`、`/tmp/rc-deb-install24.log`。产物为 amd64 开发预览，尚无发布性能结论。原生 Wayland 实机、纯 Wayland 剪贴板、文件 / 文件夹剪贴板和 cp 仍不在已验证范围内，详见[服务指南](ubuntu-services.md)。
+
+
+首轮新增服务 CI 中，Windows 编译、三版 Ubuntu 的单元 / X11 / GTK / Portal 均通过；声音测试启动失败，日志为 PulseAudio 的 `Home directory not accessible: Permission denied`。原因是私有音频进程启动早于隔离 HOME 的设置，继承了 GitHub 容器挂载的 HOME。测试脚本现为两套私有音频服务显式设置临时 HOME 与 XDG_CONFIG_HOME，并以不可访问的继承 HOME 复测。此修复只涉及测试环境，不改变产品音频服务。

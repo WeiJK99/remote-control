@@ -18,7 +18,8 @@ def pulse(root, name, processes, logs):
     folder=root/name;folder.mkdir(mode=0o700)
     sock=folder/'native'
     log=(folder/'pulse.log').open('w+');logs.append(log)
-    env=dict(os.environ, XDG_RUNTIME_DIR=str(folder), PULSE_SERVER='unix:'+str(sock))
+    env=dict(os.environ, HOME=str(root/'home'), XDG_CONFIG_HOME=str(root/'config'),
+             XDG_RUNTIME_DIR=str(folder), PULSE_SERVER='unix:'+str(sock))
     child=subprocess.Popen(['dbus-run-session','--','pulseaudio','-n','--daemonize=no','--exit-idle-time=-1','--use-pid-file=no','--disable-shm=true',
         '--load=module-native-protocol-unix socket='+str(sock)+' auth-anonymous=1',
         '--load=module-null-sink sink_name=rc_test rate=48000 channels=2'],env=env,stdout=log,stderr=log,start_new_session=True)
