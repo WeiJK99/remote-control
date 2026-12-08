@@ -105,3 +105,5 @@ python3 packaging/linux/build-deb.py --binary /path/to/ubuntu20.04/debug/remote-
 
 
 首轮新增服务 CI 中，Windows 编译、三版 Ubuntu 的单元 / X11 / GTK / Portal 均通过；声音测试启动失败，日志为 PulseAudio 的 `Home directory not accessible: Permission denied`。原因是私有音频进程启动早于隔离 HOME 的设置，继承了 GitHub 容器挂载的 HOME。测试脚本现为两套私有音频服务显式设置临时 HOME 与 XDG_CONFIG_HOME，并以不可访问的继承 HOME 复测。此修复只涉及测试环境，不改变产品音频服务。
+
+第二轮 CI 的 Windows、三版 Ubuntu 全部功能测试均通过。20.04 打包读取提交号时被 Git 的目录所有者检查阻止；20.04 的 Git 安全检查回移版本不接受命令行 safe.directory；打包器现为元数据读取使用临时 HOME 和只信任当前源码目录的临时配置，不修改用户 Git 配置，并在 root 容器挂载普通用户源码的场景复测。

@@ -29,7 +29,13 @@ def main():
         install(ROOT/'LICENSE', 'usr/share/doc/remote-control/copyright')
         install(ROOT/'docs/guides/ubuntu-desktop.md', 'usr/share/doc/remote-control/ubuntu-desktop.md')
         install(ROOT/'docs/guides/ubuntu-services.md', 'usr/share/doc/remote-control/ubuntu-services.md')
-        commit = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip()
+        # Ubuntu 20.04's backported ownership check ignores safe.directory in
+        # command-line config. Use a temporary HOME for this metadata read.
+        with tempfile.TemporaryDirectory(prefix='rc-build-git-') as git_home:
+            config = pathlib.Path(git_home)/'.gitconfig'
+            git_env = dict(os.environ, HOME=git_home, XDG_CONFIG_HOME=git_home, GIT_CONFIG_GLOBAL=str(config))
+            subprocess.run(['git', 'config', '--file', str(config), '--add', 'safe.directory', str(ROOT)], env=git_env, check=True)
+            commit = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], env=git_env, text=True).strip()
         build_info = stage/'usr/share/doc/remote-control/build-info.txt'
         build_info.write_text('Source: https://github.com/WeiJK99/remote-control\nBranch: ubuntu22.04\nCommit: '+commit+'\nProfile: debug\nGLIBC maximum: '+'.'.join(map(str, max(versions)))+'\n')
         size = sum(p.stat().st_size for p in stage.rglob('*') if p.is_file())//1024
