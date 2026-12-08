@@ -39,58 +39,7 @@ use crate::{
 /// in progress can outlast a newer copy).
 const SERVED: usize = 8;
 
-/// Which copy is the newest. Seqs count each side's own copies from 1.
-#[derive(Debug)]
-pub struct Order {
-    host: bool,
-    /// Our newest copy, and the newest remote seq we knew of when it was made.
-    local: u32,
-    local_seen: u32,
-    /// The newest remote seq heard of (offer or data).
-    remote: u32,
-    applied: u32,
-}
-
-impl Order {
-    pub fn new(host: bool) -> Order {
-        Order { host, local: 0, local_seen: 0, remote: 0, applied: 0 }
-    }
-
-    /// The user copied here: the new copy's (seq, seen).
-    pub fn local_copy(&mut self) -> (u32, u32) {
-        self.local += 1;
-        self.local_seen = self.remote;
-        (self.local, self.local_seen)
-    }
-
-    /// The copy just numbered was not sent: the next one takes its seq, or the
-    /// other side's `seen` could never reach `local` and the host would drop
-    /// every copy from the viewer.
-    pub fn unsent(&mut self) {
-        self.local -= 1;
-    }
-
-    pub fn heard(&mut self, seq: u32) {
-        self.remote = self.remote.max(seq);
-    }
-
-    /// Whether remote copy `seq` can still be the newest (else stop receiving it).
-    pub fn wanted(&self, seq: u32) -> bool {
-        seq >= self.remote && seq > self.applied && self.local_seen < seq
-    }
-
-    /// Remote copy `seq`, made knowing our copy `seen`, has arrived: true to put it on the clipboard.
-    pub fn apply(&mut self, seq: u32, seen: u32) -> bool {
-        self.heard(seq);
-        // Made after our newest copy reached the other side, or at the same
-        // moment as it (neither knew of the other): then the host's wins.
-        let ok = self.wanted(seq) && (seen >= self.local || !self.host);
-        if ok {
-            self.applied = seq;
-        }
-        ok
-    }
-}
+pub use rc_proto::clipboard::Order;
 
 pub struct ClipSync {
     clip: Clipboard,

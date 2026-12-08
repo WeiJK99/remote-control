@@ -12,7 +12,7 @@
 - `snapshot --output /path/new.png`：采集当前 X11 根窗口，生成私有 RGB PNG；不创建身份，不覆盖已有文件。
 - XDG 配置路径、密钥权限检查、原子发布、并发初始化和异常密钥保护。
 
-Linux 已提供 `host` 和 `view` 预览；`shell`、`exec`、音频、虚拟屏或隐私屏仍未实现。基础截图的验证结果与新增远控会话的结果分别记录。
+Linux 已提供 `host`、`view`、`lobby`、`shell`、`exec` 和音频 / 文本图片剪贴板预览，见[服务与 DEB 安装](ubuntu-services.md)；虚拟屏或隐私屏仍未实现。基础截图的验证结果与新增远控会话的结果分别记录。
 
 ## 三个版本的适配路线
 
@@ -44,7 +44,7 @@ python3 .github/scripts/smoke-linux.py
 python3 .github/scripts/smoke-linux.py --x11
 ```
 
-日常使用 debug 构建。不带命令时显示帮助；用 `view` 打开 GTK 主控窗口。`.github/workflows/linux.yml` 为 20.04、22.04、24.04 用户态分别构建、测试和运行 Xvfb 截图、加密远控、GTK 主控与 Portal 接口检查，并保留 Windows 编译检查；配置存在不代表 CI 已运行。
+日常使用 debug 构建。有图形环境时不带命令会打开连接窗口；无显示环境时显示帮助。用 `view` 可直接打开 GTK 主控窗口。`.github/workflows/linux.yml` 为 20.04、22.04、24.04 用户态分别构建、测试和运行 Xvfb 截图、加密远控、GTK 主控与 Portal 接口检查，并保留 Windows 编译检查；配置存在不代表 CI 已运行。
 
 默认密钥路径为 `$XDG_CONFIG_HOME/remote-control/device.key`；该变量未设置、为空或非绝对路径时，回退到 `$HOME/.config/remote-control/device.key`。可通过 `--key /path/device.key` 指定独立身份。新建目录为 0700、文件为 0600；现有文件必须归当前用户所有且不向组或其他用户开放权限。拒绝符号链接、非普通文件和错误长度，不覆盖异常密钥。不要把同一活动身份复制给多台电脑。
 
@@ -67,7 +67,7 @@ DISPLAY=:1 XAUTHORITY=/run/user/1000/gdm/Xauthority \
 
 1. 在真实 GNOME Wayland 会话验证用户选择、PipeWire 视频、缩放、键鼠和撤权。
 2. 将显式允许列表接入大厅信任管理、持久配置和用户会话自启动。
-3. 完善剪贴板、音频、远程终端 / 文件传输，以及 Android / iOS 互通。
+3. 完善音频、剪贴板和终端的跨平台实机回归，增加文件传输以及 Android / iOS 互通。
 4. 增加 NVENC / VA-API、多屏与热插拔回归。
 5. 三版安装包和更新。登录界面与无人值守 Wayland 另行设计和验收。
 

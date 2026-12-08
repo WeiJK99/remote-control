@@ -66,7 +66,7 @@ DISPLAY=:1 XAUTHORITY=/run/user/1000/gdm/Xauthority \
 
 输入将协议 Set-1 扫描码转换为 Linux evdev。Portal 使用流的逻辑尺寸处理缩放坐标；X11 使用 XTest，远控视频通过 XFixes 叠加鼠标光标（基础截图保持不叠加）。Wayland 后端实现 UTF-8 keysym 输入；X11 当前直接文本消息会明确记录不支持，普通物理键盘事件仍可使用。当前为单屏会话：X11 采集根窗口，Wayland 由用户选择一个显示器。
 
-尚未实现剪贴板、音频、远程 shell / exec / cp、虚拟屏、隐私屏、登录与锁屏后控制、设备大厅管理和公网 relay 配置。暂不宣告这些能力。主控平台保留的全局快捷键可能不会交给应用。NVIDIA NVENC、VA-API、零拷贝和发布包仍待加入，当前只验证 H.264 / SDR / 4:2:0 软件路径。
+已加入音频、文本 / PNG 剪贴板和 shell / exec，图形连接与 DEB 说明见[服务与安装指南](ubuntu-services.md)。尚未实现 cp / 文件剪贴板、虚拟屏、隐私屏、登录与锁屏后控制、设备大厅管理和公网 relay 配置。暂不宣告这些能力。主控平台保留的全局快捷键可能不会交给应用。NVIDIA NVENC、VA-API、零拷贝和发布包仍待加入，当前只验证 H.264 / SDR / 4:2:0 软件路径。
 
 ## 可重复测试
 

@@ -49,6 +49,12 @@ pub struct HostArgs {
     pub read_only: bool,
     #[arg(long)]
     pub no_lan: bool,
+    /// Disable clipboard synchronization for all sessions.
+    #[arg(long)]
+    pub no_clipboard: bool,
+    /// Disable system audio capture.
+    #[arg(long)]
+    pub no_audio: bool,
     #[arg(long)]
     pub name: Option<String>,
 }
@@ -158,6 +164,13 @@ async fn serve(
             send.write_all(&response.encode()).await?;
             send.finish()?;
         }
+    }
+    if alpn == super::term::ALPN {
+        if args.read_only {
+            conn.close(proto::CLOSE_DENIED.into(), b"host is read-only");
+            return Ok(());
+        }
+        return super::term::serve(conn, allowed).await;
     }
     ensure!(alpn == proto::ALPN, "unsupported ALPN");
     let (send, mut recv) = tokio::time::timeout(Duration::from_secs(5), conn.accept_bi()).await??;
@@ -279,7 +292,7 @@ fn dimensions(width: u16, height: u16, q: Quality, args: &HostArgs) -> (u16, u16
 async fn session(
     conn: Connection,
     mut send: SendStream,
-    mut recv: RecvStream,
+    recv: RecvStream,
     quality: Quality,
     read_only: bool,
     args: HostArgs,
@@ -318,6 +331,19 @@ async fn session(
         reason = conn.closed() => bail!("controller disconnected during desktop authorization: {reason}"),
     };
     let (wtx, mut wrx) = mpsc::unbounded_channel::<Msg>();
+    let clipboard = if read_only || args.no_clipboard {
+        None
+    } else {
+        match super::clipboard::Clipboard::start(conn.clone(), wtx.clone(), true) {
+            Ok(clip) => Some(clip),
+            Err(e) => {
+                eprintln!("Clipboard unavailable: {e:#}");
+                None
+            }
+        }
+    };
+    let _incoming = super::clipboard::incoming(conn.clone(), clipboard.as_ref(), None);
+
     let want_key = Arc::new(AtomicBool::new(true));
     let tx = VideoTx::start(
         conn.clone(),
@@ -326,6 +352,14 @@ async fn session(
         args.kbps as f64 * 1000.0,
         want_key.clone(),
     );
+    let audio = if args.no_audio {
+        None
+    } else {
+        Some(super::audio::AudioHost::start(
+            conn.clone(),
+            tx.audio_red_level(),
+        )?)
+    };
     let current = Arc::new(Mutex::new(quality));
     let (itx, irx) = std::sync::mpsc::sync_channel::<Msg>(64);
     let mut workers = SessionThreads {
@@ -472,6 +506,7 @@ async fn session(
                 }
             })?,
     );
+    let mut messages = super::net::ControlReader::new(recv);
     let mut guard = InputGuard::new();
     let mut stale = false;
     let started = Instant::now();
@@ -481,11 +516,13 @@ async fn session(
             _=conn.closed()=>break,
             _=stats.tick()=>{if stop.stopped.load(Ordering::Acquire) {break;}wtx.send(Msg::Stats(tx.take_stats())).ok();},
             Some(msg)=wrx.recv()=>{tx.notify_ctrl();tokio::time::timeout(Duration::from_secs(5),send.write_all(&msg.encode())).await??;},
-            message=read_msg(&mut recv)=>{
+            message=messages.recv()=>{
                 let message=message?;
                 match message {
                     Msg::Ping{t_us}=>{wtx.send(Msg::Pong{t_us}).ok();},
                     Msg::Quality(q)=>*current.lock().unwrap()=q,
+                    Msg::Audio(cfg)=>{if let Some(audio)=&audio {audio.configure(cfg);}},
+                    Msg::ClipOffer{seq,..}=>{if let Some(clip)=&clipboard{clip.offer(seq);}},
                     Msg::RequestKeyframe=>request_key.store(true,Ordering::Release),
                     Msg::InputTick{ms}=>{stale=matches!(guard.check(ms,started.elapsed().as_millis() as u64),InputVerdict::Drop{..});if stale {itx.try_send(Msg::ReleaseAll).ok();}},
                     Msg::ReleaseAll=>{itx.try_send(Msg::ReleaseAll).ok();},
@@ -519,6 +556,8 @@ mod tests {
             backend: Backend::X11,
             read_only: false,
             no_lan: true,
+            no_clipboard: true,
+            no_audio: true,
             name: None,
         }
     }

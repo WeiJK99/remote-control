@@ -13,11 +13,12 @@ on:
       - 'vendor/**'
       - '.github/scripts/**'
       - '.github/workflows/linux.yml'
+      - 'packaging/**'
   workflow_dispatch:
 
 jobs:
   linux:
-    name: Ubuntu ${{ matrix.ubuntu }} desktop and Portal
+    name: Ubuntu ${{ matrix.ubuntu }} desktop and services
     runs-on: ubuntu-24.04
     container: ubuntu:${{ matrix.ubuntu }}
     strategy:
@@ -26,7 +27,7 @@ jobs:
         ubuntu: ['20.04', '22.04', '24.04']
     steps:
       - name: Install native build and test tools
-        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential cmake pkg-config ca-certificates curl git python3 xvfb xauth ffmpeg dbus-x11 python3-gi python3-gst-1.0 gir1.2-gtk-3.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-bad gstreamer1.0-libav libxtst6
+        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential cmake pkg-config ca-certificates curl git python3 xvfb xauth ffmpeg dbus-x11 python3-gi python3-gst-1.0 gir1.2-gtk-3.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-bad gstreamer1.0-libav libxtst6 pulseaudio pulseaudio-utils librsvg2-common adwaita-icon-theme
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.94.0
       - uses: Swatinem/rust-cache@v2
@@ -49,6 +50,19 @@ jobs:
         run: python3 .github/scripts/smoke-desktop.py
       - name: Verify Portal D-Bus contracts and permission rejection
         run: dbus-run-session -- python3 .github/scripts/test-portal.py
+
+      - name: Test encrypted terminal, clipboard and real audio playback
+        run: python3 .github/scripts/smoke-services.py
+      - name: Test graphical connection and host window
+        run: xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' python3 .github/scripts/smoke-lobby.py
+      - name: Build Ubuntu-compatible development DEB
+        if: matrix.ubuntu == '20.04'
+        run: python3 packaging/linux/build-deb.py --binary target/debug/remote-control --output dist
+      - uses: actions/upload-artifact@v4
+        if: matrix.ubuntu == '20.04'
+        with:
+          name: remote-control-ubuntu-amd64-deb
+          path: dist/*.deb*
 
   windows:
     runs-on: windows-latest

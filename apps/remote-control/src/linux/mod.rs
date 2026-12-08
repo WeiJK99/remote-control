@@ -2,6 +2,7 @@
 pub(crate) use rc_proto::{cc, proto};
 pub(crate) mod audio;
 mod capture;
+mod clipboard;
 mod doctor;
 mod encoder;
 mod host;
@@ -9,6 +10,7 @@ mod identity;
 mod input;
 #[path = "../input_guard.rs"]
 mod input_guard;
+mod lobby;
 #[allow(dead_code)]
 #[path = "../lossim.rs"]
 pub(crate) mod lossim;
@@ -20,6 +22,7 @@ mod proof;
 #[allow(dead_code)]
 #[path = "../stats.rs"]
 pub(crate) mod stats;
+mod term;
 pub(crate) mod trace;
 #[allow(dead_code)]
 #[path = "../video_rx.rs"]
@@ -46,10 +49,16 @@ struct Cli {
 enum Command {
     /// Host an explicitly authorized Linux desktop session.
     Host(host::HostArgs),
+    /// Open the graphical connection and host window.
+    Lobby,
     /// Connect to a device and open the Linux desktop viewer.
     View(view::ViewArgs),
     /// Print this device's persistent identity.
     Id,
+    /// Open an interactive remote terminal.
+    Shell(term::TerminalArgs),
+    /// Execute a remote shell command with streamed output.
+    Exec(term::ExecArgs),
     /// Discover devices on local IPv4 networks (does not establish trust).
     Devices {
         #[arg(long, default_value = "2", value_parser = scan_seconds)]
@@ -104,11 +113,15 @@ struct Device {
 pub fn run() -> Result<()> {
     let cli = Cli::parse();
     let Some(command) = cli.command else {
+        if std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            return lobby::run(cli.key.as_deref());
+        }
         Cli::command().print_help()?;
         println!();
         return Ok(());
     };
     match &command {
+        Command::Lobby => return lobby::run(cli.key.as_deref()),
         Command::Doctor { json } => return doctor::print(*json),
         Command::Snapshot { output } => return capture::snapshot(output),
         _ => {}
@@ -122,6 +135,20 @@ pub fn run() -> Result<()> {
     };
     let key = identity::load_or_create(&key_path)?;
     match command {
+        Command::Shell(args) => {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()?;
+            let code = runtime.block_on(term::client(key, args, None))?;
+            std::process::exit(code);
+        }
+        Command::Exec(args) => {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()?;
+            let code = runtime.block_on(term::client(key, args.target, Some(args.command)))?;
+            std::process::exit(code);
+        }
         Command::View(args) => {
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
@@ -169,7 +196,7 @@ pub fn run() -> Result<()> {
                 }
             }
         }
-        Command::Doctor { .. } | Command::Snapshot { .. } => unreachable!(),
+        Command::Lobby | Command::Doctor { .. } | Command::Snapshot { .. } => unreachable!(),
     }
     Ok(())
 }

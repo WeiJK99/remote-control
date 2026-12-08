@@ -72,6 +72,33 @@ dbus-run-session -- python3 .github/scripts/test-portal.py
 
 20.04 / 24.04 仅验证对应用户态与隔离 X11，不等于该发行版实机 GPU、内核或 Wayland 验收。当前 3070 登录的是 X11。曾在独立 Xvfb、临时 runtime 和私有 D-Bus 中启动嵌套 GNOME Wayland，但该测试会话未导出 `org.gnome.Mutter.RemoteDesktop`，Portal 后端初始化超时，未产生有效采集会话。真实 GNOME Wayland 的授权、PipeWire 采集、缩放、输入和撤权仍待验证。
 
-当前提供显式允许列表、直接 IP 连接和单屏桌面核心功能，尚未实现音频、剪贴板、shell / exec / cp、虚拟屏、隐私屏、设备大厅信任配置、公网 relay 配置、NVENC / VA-API，以及登录界面 / 锁屏后的无人值守控制。X11 直接 UTF-8 文本消息暂不支持，普通物理键盘事件可用。
+当前提供显式允许列表、直接 IP 连接和单屏桌面核心功能，尚未实现 cp 文件传输、虚拟屏、隐私屏、设备大厅信任配置、公网 relay 配置、NVENC / VA-API，以及登录界面 / 锁屏后的无人值守控制。X11 直接 UTF-8 文本消息暂不支持，普通物理键盘事件可用。
 
-22.04 / 24.04 产物不能直接宣称兼容 20.04；跨版本分发须使用旧用户态构建基线，并核查 ELF 符号及 Python / GTK / GStreamer 运行依赖。本次 20.04 构建引用的最高 GLIBC 符号为 2.30，22.04 为 2.34。当前没有生成 release 安装包。
+22.04 / 24.04 产物不能直接宣称兼容 20.04；跨版本分发须使用旧用户态构建基线，并核查 ELF 符号及 Python / GTK / GStreamer 运行依赖。本次 20.04 构建引用的最高 GLIBC 符号为 2.30，22.04 为 2.34。本轮提供基于 debug 构建的 DEB 开发预览包，见下面第三阶段。
+
+
+## 第三阶段：服务、图形连接与 DEB（2026-12-08）
+
+| 环境 | 单元测试 | X11 集成 / GTK / Portal | 音频 / 剪贴板 / 终端 | 连接窗口 |
+| --- | --- | --- | --- | --- |
+| Ubuntu 20.04 amd64 容器 | 176 项通过 | 通过 | 通过 | 通过 |
+| Ubuntu 22.04.5 3070，私有 Xvfb / PulseAudio | 176 项通过 | 通过 | 通过 | 通过 |
+| Ubuntu 24.04 amd64 容器 | 176 项通过 | 通过 | 通过 | 通过 |
+
+176 项为 rc-ident 12、rc-proto 66、rc-stream 49 和 remote-control 49；另两个 X11 集成测试单独执行。新增控制流回归测试在长度头和消息体分片时反复取消接收等待，确认定时事件不会造成帧错位。
+
+服务测试实际验证加密 exec 的 UTF-8、stdin EOF、分离 stdout / stderr、退出码 7，PTY、断连后子进程组结束，未授权终端拒绝，以及只读 host 对已授权设备的终端拒绝。两套隔离桌面双向同步 UTF-8 文本和 PNG。音频由私有 PulseAudio null sink 产生测试音，经过采集、Opus / PCM24 编码、加密传输、解码和主控播放后录制输出 monitor；两种格式均检测到 RMS 约 0.177。没有触碰用户真实剪贴板或扬声器。
+
+GTK 连接窗口验证本机身份、保存目标、执行远程命令、启动桌面窗口及被控允许列表、启动 / 停止。测试在私有 Xvfb 中进行，未自动操作用户实际桌面。
+
+DEB 使用 Ubuntu 20.04 debug 二进制，最高 GLIBC 符号 2.30；包管理器声明 libc6 >= 2.31 和 Python / GTK / GStreamer / FFmpeg / PulseAudio 客户端依赖。20.04 / 24.04 容器验证 APT 安装、已安装二进制的服务及窗口、包内校验和与卸载；22.04 采用解包后启动实际嵌入式图形入口，不在开发机安装系统包。容器默认的文档排除规则只在临时测试容器关闭，以核对完整包内容。
+
+复现新增测试和打包：
+
+```sh
+python3 .github/scripts/smoke-services.py
+xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' python3 .github/scripts/smoke-lobby.py
+python3 packaging/linux/build-deb.py --binary /path/to/ubuntu20.04/debug/remote-control --output dist
+```
+
+本轮日志：`/tmp/rc-services-final-tests.log`、`/tmp/rc-services-final22.log`、20.04 / 24.04 测试容器日志，以及 `/tmp/rc-deb-install20.log`、`/tmp/rc-deb-install24.log`。产物为 amd64 开发预览，尚无发布性能结论。原生 Wayland 实机、纯 Wayland 剪贴板、文件 / 文件夹剪贴板和 cp 仍不在已验证范围内，详见[服务指南](ubuntu-services.md)。

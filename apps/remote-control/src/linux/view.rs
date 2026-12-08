@@ -1,7 +1,7 @@
 //! Linux GTK viewer using shared frame recovery and transport feedback.
 use super::{
     encoder::{Lifetime, Stop},
-    proto::{self, Msg, Quality, VdisplayHello, read_msg},
+    proto::{self, Msg, Quality, VdisplayHello},
     video_rx::{self, FrameQueue, RxCounters},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -24,6 +24,12 @@ pub struct ViewArgs {
     pub addr: SocketAddr,
     #[arg(long)]
     pub read_only: bool,
+    #[arg(long)]
+    pub no_clipboard: bool,
+    #[arg(long)]
+    pub no_audio: bool,
+    #[arg(long)]
+    pub lossless_audio: bool,
     #[arg(long,default_value_t=30,value_parser=clap::value_parser!(u8).range(1..=60))]
     pub fps: u8,
 }
@@ -90,7 +96,7 @@ pub async fn run(device_key: SecretKey, args: ViewArgs) -> Result<()> {
     )
     .await??;
     let _connection_guard = ViewConnection(connection.clone());
-    let (mut send, mut recv) = connection.open_bi().await?;
+    let (mut send, recv) = connection.open_bi().await?;
     send.write_all(
         &Msg::Hello {
             caps: proto::CAN_NO_WINDOWS,
@@ -126,6 +132,39 @@ pub async fn run(device_key: SecretKey, args: ViewArgs) -> Result<()> {
     let frames = Arc::new(FrameQueue::default());
     let _frames_guard = FrameLifetime(frames.clone());
     let (ctrl, mut commands) = mpsc::unbounded_channel::<Msg>();
+    let clipboard = if args.read_only || args.no_clipboard {
+        None
+    } else {
+        match super::clipboard::Clipboard::start(connection.clone(), ctrl.clone(), false) {
+            Ok(c) => Some(c),
+            Err(e) => {
+                eprintln!("Clipboard unavailable: {e:#}");
+                None
+            }
+        }
+    };
+    let (audio_tx, audio_rx) = mpsc::channel(100);
+    let _player = if args.no_audio {
+        None
+    } else {
+        Some(super::audio::Player::start(audio_rx)?)
+    };
+    let _incoming = super::clipboard::incoming(
+        connection.clone(),
+        clipboard.as_ref(),
+        if args.no_audio {
+            None
+        } else {
+            Some(audio_tx.clone())
+        },
+    );
+    ctrl.send(Msg::Audio(proto::AudioCfg {
+        enabled: !args.no_audio,
+        lossless: args.lossless_audio,
+        ..Default::default()
+    }))
+    .ok();
+
     let (done, mut ended) = mpsc::channel::<String>(2);
     let q = frames.clone();
     let finished = done.clone();
@@ -182,9 +221,10 @@ pub async fn run(device_key: SecretKey, args: ViewArgs) -> Result<()> {
         ctrl.clone(),
         Arc::new(Mutex::new(RxCounters::default())),
         None,
-        None,
+        if args.no_audio { None } else { Some(audio_tx) },
     ));
     let _receive_guard = ReceiveTask(receive);
+    let mut messages = super::net::ControlReader::new(recv);
     let mut ping = tokio::time::interval(Duration::from_secs(1));
     let began = std::time::Instant::now();
     let result = loop {
@@ -197,7 +237,7 @@ pub async fn run(device_key: SecretKey, args: ViewArgs) -> Result<()> {
                 send.write_all(&Msg::InputTick{ms:began.elapsed().as_millis() as u32}.encode()).await?;
                 send.write_all(&message.encode()).await?;
             },
-            message=read_msg(&mut recv)=>{match message? {Msg::Info{width,height,encoder,..}=>eprintln!("{width}x{height}: {encoder}"),Msg::Waiting=>eprintln!("Waiting for desktop authorization"),_=>{}}}
+            message=messages.recv()=>{match message? {Msg::Info{width,height,encoder,..}=>eprintln!("{width}x{height}: {encoder}"),Msg::Waiting=>eprintln!("Waiting for desktop authorization"),Msg::ClipOffer{seq,..}=>{if let Some(clip)=&clipboard{clip.offer(seq);}},_=>{}}}
         }
     };
     let _ = send.write_all(&Msg::ReleaseAll.encode()).await;

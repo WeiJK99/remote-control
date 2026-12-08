@@ -5,3 +5,5 @@ pub mod net;
 pub mod proto;
 pub mod reorder;
 pub mod select;
+
+pub mod clipboard;

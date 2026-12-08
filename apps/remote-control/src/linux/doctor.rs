@@ -53,7 +53,7 @@ pub fn print(json: bool) -> Result<()> {
         .collect();
     nodes.sort();
     let mut notes = vec![
-        "Linux desktop preview: explicit device authorization, X11 hosting/input, GTK viewer and Wayland Portal backend are implemented. Audio, clipboard and remote shell are not implemented.",
+        "Linux desktop preview: explicit device authorization, X11 hosting/input, GTK viewer and Wayland Portal backend are implemented. Audio, text/PNG clipboard, remote shell/exec and the GTK connection window are implemented. Pure Wayland clipboard and file transfer are not implemented.",
     ];
     if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
         notes.push("This process has no graphical display environment; run desktop probes inside the signed-in user's desktop session.");

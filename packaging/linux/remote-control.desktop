@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Remote Control
+Name[zh_CN]=Remote Control 远程控制
+Comment=Connect to an authorized remote desktop or terminal
+Comment[zh_CN]=连接已授权的远程桌面和终端
+Exec=remote-control lobby
+Icon=remote-control
+Terminal=false
+Categories=Network;RemoteAccess;
+StartupNotify=true

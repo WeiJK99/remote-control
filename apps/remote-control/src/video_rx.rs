@@ -115,7 +115,8 @@ pub async fn run(
     ctrl: mpsc::UnboundedSender<Msg>,
     counters: Arc<Mutex<RxCounters>>,
     mut sim: Option<crate::lossim::LossSim>,
-    audio: Option<mpsc::UnboundedSender<bytes::Bytes>>,
+    #[cfg(windows)] audio: Option<mpsc::UnboundedSender<bytes::Bytes>>,
+    #[cfg(target_os = "linux")] audio: Option<mpsc::Sender<bytes::Bytes>>,
 ) {
     let mut asm = Assembler::new(FRAME_LINGER);
     let mut ro = Reorder::default();
@@ -143,7 +144,10 @@ pub async fn run(
                 let Ok(d) = d else { return };
                 if matches!(d.first(), Some(&T_AUDIO | &T_AUDIO_RED)) {
                     if let Some(a) = &audio {
+                        #[cfg(windows)]
                         let _ = a.send(d);
+                        #[cfg(target_os = "linux")]
+                        let _ = a.try_send(d);
                     }
                     continue;
                 }
